@@ -41,7 +41,18 @@ def parse_quotes(symbols, data, now):
 def manifest(root):
     return {
         file: hashlib.sha256((root / file).read_bytes()).hexdigest()
-        for file in ("facts.csv", "prices.csv", "universe.csv", "plan.csv", "raw.csv")
+        for file in [
+            "facts.csv",
+            "prices.csv",
+            "universe.csv",
+            "plan.csv",
+            "raw.csv",
+            *[
+                str(p.relative_to(root))
+                for p in sorted((root / "forward").glob("*"))
+                if p.is_file()
+            ],
+        ]
     }
 
 
@@ -49,7 +60,7 @@ def prepare(root, month):
     from discovery import prepare as discover
 
     report = discover(root, month)
-    report["policy"] = "dynamic-v1"
+    report["policy"] = "dynamic-v2"
     report["inputs"] = manifest(root)
     (root / "monitor.json").write_text(json.dumps(report, allow_nan=False))
     return report
@@ -92,6 +103,8 @@ def run(root, action):
         if (root / "monitor.json").exists():
             state = json.loads((root / "monitor.json").read_text())
             health.extend(state["alerts"])
+            if state.get("policy") != "dynamic-v2":
+                health.append("REPREPARE_REQUIRED")
             if state["month"] != str(month):
                 health.append("STALE")
             if state.get("inputs") != manifest(root):
@@ -108,7 +121,7 @@ def run(root, action):
             open=api.call("clock")["is_open"],
         )
     saved = json.loads((root / "monitor.json").read_text())
-    if saved.get("policy") != "dynamic-v1":
+    if saved.get("policy") != "dynamic-v2":
         raise ValueError("Run dynamic prepare")
     if saved["inputs"] != manifest(root):
         raise ValueError("Prepared inputs changed")
@@ -122,6 +135,9 @@ def run(root, action):
     )
     from routing import route
 
+    from simulation import replay
+
+    replay(root, prices, report)
     if saved.get("routes") != route(plan, report):
         raise ValueError("Routing changed. Run prepare")
     if not plan.equals(pd.read_csv(root / "plan.csv")):

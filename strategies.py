@@ -6,6 +6,7 @@ from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 from lightgbm import LGBMRegressor
 from xgboost import XGBRegressor
+from simulation import stress, COST
 from agent import features, validate, weights
 
 
@@ -81,18 +82,6 @@ def optimize(history, score, sector):
     return fit.x
 
 
-def stress(series):
-    # Monthly portfolio bootstrap, constant weights and no serial dependence.
-    paths = np.random.default_rng(42).choice(series, (10000, 60))
-    wealth = np.cumprod(1 + paths, axis=1)
-    dd = (wealth / np.maximum(1, np.maximum.accumulate(wealth, axis=1)) - 1).min(axis=1)
-    return dict(
-        loss_probability=float((wealth[:, -1] < 1).mean()),
-        drawdown_p05=float(np.quantile(dd, 0.05)),
-        terminal_p05=float(np.quantile(wealth[:, -1], 0.05)),
-    )
-
-
 def build(prices, facts, universe=None):
     if (prices <= 0).any().any() or not prices.columns.is_unique:
         raise ValueError("Invalid prices")
@@ -144,7 +133,8 @@ def build(prices, facts, universe=None):
         if name == "SPY":
             names = ["SPY"]
             w = np.ones(1)
-            ret = market.iloc[-61:-1].values
+            ret = market.tail(60).to_numpy(copy=True)
+            ret[0] = (1 + ret[0]) * (1 - COST) - 1
         else:
             names = select(scores[name].dropna(), sectors)
             hist = all_returns[names].iloc[-61:-1]
@@ -159,9 +149,9 @@ def build(prices, facts, universe=None):
                 if name == "ensemble"
                 else np.ones(20) / 20
             )
-            ret = hist.values @ w
+            ret = []
         risks[name] = stress(ret)
-        risks[name]["months"] = len(ret)
+
         cents = np.floor(w * 2000000).astype(int)
         for j in np.argsort(w * 2000000 - cents)[::-1][: 2000000 - int(cents.sum())]:
             cents[j] += 1
@@ -169,6 +159,7 @@ def build(prices, facts, universe=None):
     report = dict(
         month=str(r.index[-1]),
         risk=risks,
+        simulation="forward-v2, SPY buy and hold, 10bps per dollar traded, circular 3-month blocks, 10000 paths x 60 months",
         coverage={k: int(scores[k].count()) for k in scores},
         rank_ic=ic.mean().to_dict(),
         alerts=[k + " negative recent IC" for k in ic if ic[k].tail(3).mean() < 0],

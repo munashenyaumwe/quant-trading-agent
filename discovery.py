@@ -233,10 +233,25 @@ def prepare(root, month):
         except ValueError as e:
             excluded[s] = str(e)
     idx = pd.period_range(end=month, periods=120, freq="M")
+    # Keep marking previous selections even after liquidity / eligibility changes.
+    mark_symbols = set()
+    from execution import check
+
+    for entry in pd.period_range(end=month - 1, periods=61, freq="M"):
+        path = root / "forward" / f"{entry}.csv"
+        if path.exists():
+            old = pd.read_csv(path, keep_default_na=False)
+            check(old)
+            for sleeve, g in old.groupby("sleeve"):
+                if (
+                    sleeve != "SPY"
+                    and not (path.parent / f"{entry}-{sleeve}.json").exists()
+                ):
+                    mark_symbols.update(g.symbol)
     monthly = bars(
         folder,
         api,
-        sorted([*liquid, "SPY"]),
+        sorted(set(liquid) | mark_symbols | {"SPY"}),
         idx[0].start_time.date(),
         month.end_time.date(),
         "1Month",
@@ -321,6 +336,7 @@ def prepare(root, month):
     if len(rows) < 250 or len(facts) < 21:
         raise ValueError("Insufficient coverage. Inspect exclusions.")
     universe = pd.DataFrame(rows).sort_values("symbol")
+    marking_prices = prices
     prices = prices[sorted([*universe.symbol, "SPY"])]
     facts = pd.DataFrame(facts)
     plan, scores, report = build(prices, facts, universe)
@@ -335,6 +351,11 @@ def prepare(root, month):
         ("scores", scores),
     ]:
         frame.to_csv(root / (name + ".csv"), index=name in ("prices", "raw", "scores"))
+    from simulation import freeze, replay
+
+    now = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
+    freeze(root, plan, month, now)
+    replay(root, marking_prices, report, write=True)
     record(root, plan, prices, report, now)
     universe.to_csv(folder / "membership.csv", index=False)
     return report

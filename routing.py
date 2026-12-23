@@ -16,6 +16,9 @@ def route(plan, report):
         raise ValueError("Incomplete risk report")
     modes = {}
     for sleeve, risk in report["risk"].items():
+        if risk.get("status") == "insufficient_history":
+            modes[sleeve] = RESEARCH.get(sleeve, "risk_cash")
+            continue
         dd = risk["drawdown_p05"]
         if not math.isfinite(dd) or not -1 <= dd <= 0:
             raise ValueError("Invalid drawdown")
