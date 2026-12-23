@@ -33,7 +33,7 @@ The second command simulates an initial 100,000 USD portfolio, including fills a
 
 Create an ignored runtime directory. Supply runtime/facts.csv with symbol,available,sector,earnings_yield,roe,leverage. Use one row per public filing version, UTC public availability timestamps, consistent ratios and sector labels. Use common stocks only, excluding SPY. The latest row before the final price month must be within 180 days. Use original as-reported values. Filing extraction and delisting history remain external dependencies.
 
-Supply runtime/prices.csv with month (YYYY-MM) and one adjusted monthly close column per stock plus SPY. Require 88+ complete consecutive months, ending last completed month. Alternatively python market_data.py fetches 132 IEX months for the facts universe and SPY using APCA_PAPER_KEY and APCA_PAPER_SECRET from the environment. Missing histories halt the download. Never commit credentials. The ChatGPT connection does not supply environment variables.
+Supply runtime/prices.csv with month (YYYY-MM) and one adjusted monthly close column per stock plus SPY. Require 88+ complete consecutive months, ending last completed month. Alternatively python market_data.py fetches 120 SIP months for the facts universe and SPY using APCA_PAPER_KEY and APCA_PAPER_SECRET from the environment. Missing histories halt the download. Never commit credentials. The ChatGPT connection does not supply environment variables.
 
     python platform_cli.py plan
 
