@@ -156,7 +156,7 @@ class DataTest(unittest.TestCase):
         from unittest.mock import Mock
 
         symbols = list(fixture()[0].columns[:25])
-        dates = pd.period_range(end="2026-11", periods=132, freq="M")
+        dates = pd.period_range(end="2026-11", periods=120, freq="M")
 
         def fetch(url, params, **kwargs):
             second = "page_token" in params
@@ -173,4 +173,4 @@ class DataTest(unittest.TestCase):
             )
             return result
 
-        self.assertEqual(download(symbols, dates[-1], fetch).shape, (132, 25))
+        self.assertEqual(download(symbols, dates[-1], fetch).shape, (120, 25))

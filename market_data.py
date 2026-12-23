@@ -9,14 +9,14 @@ from agent import validate
 
 def download(symbols, month, fetch=requests.get, adjustment="all"):
     header = Alpaca().headers
-    index = pd.period_range(end=month, periods=132, freq="M")
+    index = pd.period_range(end=month, periods=120, freq="M")
     columns = {}
     for start in range(0, len(symbols), 40):
         batch = symbols[start : start + 40]
         query = dict(
             symbols=",".join(batch),
             timeframe="1Month",
-            feed="iex",
+            feed="sip",
             adjustment=adjustment,
             limit=10000,
             start=str(index[0].start_time.date()),
