@@ -43,10 +43,12 @@ Optional python platform_cli.py research sends eligible symbol,source,excerpt fi
 
 ### Isolated paper account only
 
-The explicit command python platform_cli.py submit-paper requests simulated trades for the entire $100,000 test budget. Review inputs and plan first. Alerts or a fifth-percentile maximum drawdown below −60% block dispatch. These thresholds are experimental. The account must be empty and funded, trading open and the plan unchanged. No margin, short sales, live endpoint or auto-rebalance. Overlapping symbols are aggregated. Each intent is committed to runtime/orders.sqlite before submission. Preserve this database. A timeout or rejection can leave a partially submitted batch. Do not resend or clear the ledger. Inspect order IDs in Alpaca and reconcile manually before any recovery.
+The legacy submit-paper command is disabled. Use operations.py prepare and preview, as documented in OPERATIONS.md. The following reconciliation command is only for historical orders.sqlite accounts.
 
     python platform_cli.py reconcile
 
 Run after submission and again after fills. The command writes runtime/fills.csv, allocates cumulative quantities and unrealized P&L pro rata and exits nonzero for unresolved orders or discrepancies. Snapshot races may require another read. No realized P&L, dividends, sells, continuous alerts, automatic repair or scheduler yet. This is a supervised sandbox pilot. Broker and LLM integrations require external validation.
 
 For scheduled multi-month paper operation, see [OPERATIONS.md](OPERATIONS.md). Use a separate empty account and ledger from the initial deployment example.
+
+**Current worker:** use operations.py and the dynamic discovery section of OPERATIONS.md. The fixed CSV and legacy CLI examples above are offline research paths only.
