@@ -54,9 +54,19 @@ def download(folder, members, first, last):
 
 
 if __name__ == "__main__":
-    folder = Path("runtime/historical_sample")
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--expanded", action="store_true")
+    args = parser.parse_args()
+    folder = Path(
+        "runtime/historical_expanded" if args.expanded else "runtime/historical_sample"
+    )
     download(
-        folder, Path("research/sample.csv"), pd.Period("2016-01"), pd.Period("2026-11")
+        folder,
+        Path("research/expanded.csv" if args.expanded else "research/sample.csv"),
+        pd.Period("2016-01"),
+        pd.Period("2026-11"),
     )
     # ATVI cash consideration. Treat delayed entries after closing as cash.
     p = pd.read_csv(folder / "adjusted.csv", index_col=0)
@@ -75,3 +85,8 @@ if __name__ == "__main__":
         ],
         columns=["end", "symbol", "total_return"],
     ).to_csv(folder / "exits.csv", index=False)
+
+    if args.expanded:
+        from history_screen import generate
+
+        generate(folder, Alpaca(), pd.period_range("2023-04", "2026-09", freq="M"))

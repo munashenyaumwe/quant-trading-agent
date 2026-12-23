@@ -33,3 +33,20 @@ Run `python historical.py FOLDER --months 60` with at least 149 consecutive mont
 At signal month t the model uses features through t−1. Freeze selections before entry at the t+1 close and measure to t+2. Monthly turnover includes initial purchases and drift, charged at 10 basis points per dollar traded. SPY buys once. Holdings and returns are hypothetical. Monthly closes miss intramonth drawdowns.
 
 Read holdings.csv, returns.csv, metrics.csv and models.csv. Ratios use a zero risk-free rate. Sharpe uses monthly sample standard deviation, Sortino uses downside RMS, and alpha is 12 times the monthly single-factor regression intercept against SPY. Excess CAGR is the percentage-point difference in geometric growth. Model IC is Spearman correlation against the held month's outcome. Spread compares upper and lower prediction quintiles. The aligned challenger trains on i+2 labels with a matching embargo. Neither model is promoted automatically. Require independent validation on additional dates and issuers before changing production. risk.json suppresses five-year stress estimates below 60 months.
+
+## Expanded research
+
+Run `bash deploy/replay.sh` from the checkout on Lightsail. This starts a separate user service with a 2 GiB memory pressure threshold and 2600 MiB limit. Schedule away from preparation on small hosts. Inspect `journalctl --user -u quant-history.service -n 32 --no-pager` for completion. For foreground execution with credentials exported, use the commands below.
+
+```bash
+.venv/bin/python history_inputs.py --expanded &&
+.venv/bin/python historical.py runtime/historical_expanded --months 42
+```
+
+The 124-issuer experiment adds four names per sector from the same long-history survivors with membership starting before 2023. The same membership license applies. This is a sensitivity check with static sectors and limited exits, not independent validation. The 42 monthly outcomes span June 2023 through November 2026.
+
+The downloader batches daily unadjusted bars by eight securities plus SPY. It requires positive volume and prices across the final 20 SPY sessions before the signal month. Dollar volume uses volume times VWAP. Capitalization uses the last raw close times available SEC shares under the discovery rules. Missing, stale or ambiguous shares block eligibility. Check eligibility.csv for the reason and accession. Share counts can lag corporate actions. Historical trading activity cannot prove that the broker allowed a particular trade. To require independent status, supply runtime/historical_expanded/broker_history.csv before download with unique asof,symbol,tradable entries (last prior session date, ticker and 0 or 1) for every membership observation. Missing flags stop the run.
+
+Low volatility ranks 12-month realized volatility ascending. Reversal ranks prior-month returns ascending. Each holds 20 equal positions with the existing sector cap. Adaptive scales the ensemble toward 12% annualized volatility based on 12 lagged monthly returns, with no leverage. When SPY closes below its ten-month simple average, exposure is capped at 50%. Cash earns zero. Check returns.csv for regime and exposure. No signals are routed to execution.
+
+significance.csv reports two-sided approximate normal tests of annualized arithmetic mean excess return versus SPY and annualized market regression intercept. Both use Newey-West standard errors with three lags and a finite sample adjustment. Intervals are pointwise 95%. Holm-adjusted p-values cover all 14 comparisons in this run. They do not correct for prior experiments or selection bias. A short window gives limited statistical power. The committed expanded metrics and significance files are diagnostics only.

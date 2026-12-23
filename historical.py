@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from agent import features
+from evaluation import cash_step, challengers, inference
 from filings import extract
 from simulation import step, stress
 from strategies import build, forecast
@@ -27,6 +28,8 @@ def reconstruct(folder, signals):
         screen = pd.read_csv(eligibility, keep_default_na=False)
         if screen.duplicated(["signal", "symbol"]).any():
             raise ValueError("Duplicate eligibility")
+        if "basis" in screen and (screen.basis == "activity_proxy").any():
+            print("Trading activity proxy only. No archived broker flags.")
         screens = screen.set_index(["signal", "symbol"])
     rows = []
     for m in members.itertuples():
@@ -66,7 +69,7 @@ def reconstruct(folder, signals):
                 if not np.isfinite(price) or price <= 0:
                     raise ValueError("missing raw close")
                 f = extract(payload, m.symbol, m.sector, m.cik, signal, price)
-                if pd.Timestamp(f["available"]) < cutoff - pd.Timedelta(days=180):
+                if (cutoff.date() - pd.Timestamp(f["available"]).date()).days > 180:
                     raise ValueError("stale")
                 if not np.isfinite(
                     [f[k] for k in ("roe", "leverage", "earnings_yield")]
@@ -129,7 +132,7 @@ def outcome(prices, signal, symbols, exits):
     return ratio
 
 
-def backtest(prices, panel, signals, exits):
+def backtest(prices, panel, signals, exits, extended=False):
     logs = []
     diagnostics = []
     holdings = []
@@ -177,17 +180,24 @@ def backtest(prices, panel, signals, exits):
                         - actual[pred.rank(pct=True) <= 0.2].mean(),
                     }
                 )
+        info = {}
+        if extended:
+            extra, info = challengers(p, u.set_index("symbol").sector, plan)
+            plan = pd.concat([plan, extra], ignore_index=True)
         for name, g in plan.groupby("sleeve"):
             w = g.set_index("symbol").cents / 2000000
             relatives = outcome(prices, t, w.index, exits)
             old = prior.get(name, pd.Series(dtype=float))
-            net, prior[name] = step(w, relatives, old)
+            net, prior[name] = (cash_step if name == "adaptive" else step)(
+                w, relatives, old
+            )
             logs.append(
                 {
                     "signal": str(t),
                     "entry": str(t + 1),
                     "end": str(t + 2),
                     "sleeve": name,
+                    **(info if name == "adaptive" else {}),
                     "net": net,
                     "traded": w.sub(old, fill_value=0).abs().sum(),
                 }
@@ -221,10 +231,14 @@ def run(folder, months):
         )
     panel = reconstruct(folder, signals)
     panel.to_csv(folder / "audit.csv", index=False)
-    logs, ic, weights = backtest(p, panel, signals, exits)
+    logs, ic, weights = backtest(p, panel, signals, exits, extended=True)
     net = logs.pivot(index="end", columns="sleeve", values="net")
     report = pd.DataFrame({s: metrics(net[s], net.SPY) for s in net}).T
     report["excess_cagr"] = report.cagr - report.loc["SPY", "cagr"]
+    if len(net) >= 12:
+        tests = inference(net)
+        tests.to_csv(folder / "significance.csv", index=False)
+        print(tests.round(4).to_string(index=False))
     for name, frame in [
         ("returns", logs),
         ("holdings", weights),
