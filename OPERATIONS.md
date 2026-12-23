@@ -29,3 +29,9 @@ Monitor runs every five minutes. Prepare runs on the first calendar day at 10:02
 ## Recovery
 
 Disable quant-tick-paper.timer and stop its service before intervention. PAPER_KILL_SWITCH=1 stops further sends on the next worker launch. Neither operation cancels outstanding broker orders. Inspect Alpaca order history by client ID, open orders, confirmed fills and local intents. Never delete or reset the ledger to retry. Unknown submissions, stale batches, unexpected positions, splits, terminal rejects or unfinished prior cycles require manual reconciliation. Back up SQLite before any repair. A pending fill can race a position snapshot. Repeat read-only monitoring after settlement. No automatic cancellation, corporate action adjustment or live execution.
+
+## Lightsail bootstrap in Oregon
+
+From a trusted checkout with recent boto3 and an authenticated AWS profile, run python deploy/lightsail.py for a read-only check. Run python deploy/lightsail.py --apply-account ACCOUNT_NUMBER only to create the billed quant-paper CloudFormation stack in us-west-2. The guard caps the base instance price at 24 USD/month, excluding taxes, excess data, API usage and backups. No snapshots, external logging or static IP are created. Never put credentials in user data.
+
+Wait for stack creation and verify SSH is restricted to lightsail-connect. Use the Lightsail browser SSH console as ubuntu. Run cloud-init status --wait and check /var/lib/quant-base-ready. Clone the private repository into ~/quant-trading-agent using short-lived read-only GitHub authentication and run bash deploy/install.sh from the checkout. The installer does not install the trading timer. Configure the paper credentials and universe as above. Back up runtime off-host before enabling any worker. Delete the stack to end instance charges after preserving data. Stopping the instance does not remove it.
