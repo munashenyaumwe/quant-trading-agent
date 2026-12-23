@@ -1,0 +1,35 @@
+# Historical research
+
+This experiment never writes trading plans, changes routes or submits orders. Run from the repository root with paper credentials and SEC contact configured. Use a separate folder for each dataset. Allow several minutes and several hundred MB for the example download. Control BLAS thread counts on small machines.
+
+```bash
+set -a
+source ~/.config/quant-paper.env
+set +a
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python history_inputs.py &&
+.venv/bin/python historical.py runtime/historical_sample --months 42
+```
+
+## Scope
+
+The illustrative panel has 75 current constituents with long available histories, selected from the beginning of an alphabetic list with up to seven per sector and issuer deduplication, plus former constituents AAL, AAP, ALK, BWA and ATVI. Membership dates come from [Farrell Aultman's index intervals](https://github.com/fja05680/sp500) under the accompanying MIT license. Static sectors and current identifiers introduce selection and classification bias. Results cannot validate the full US universe. Refreshing revised data can change results.
+
+Alpaca monthly closes use all adjustments for returns and raw levels for ratios. [SEC Company Facts](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) are filtered by filing date with a one-day reporting lag before the signal month. Inspect audit.csv for accessions, inputs and rejected ratios. A later filing cannot supply an earlier signal. This is a reconstruction from current filings data. Check split consistency of reported EPS, amendments, sector history and ticker reuse before relying on it.
+
+[ATVI merger](https://www.sec.gov/Archives/edgar/data/718877/000110465923108985/tm2328253d1_8k.htm) proceeds use $95 per share in October 2023. Delayed allocations after closing earn zero with conservative turnover charges. Index removals alone do not imply a loss. No silent redistribution on missing outcomes.
+
+## Bring a broader history
+
+Run `python historical.py FOLDER --months 60` with at least 149 consecutive month-end closes. Use stable security identifiers across all files and verify source changes before joining. The loader requires one security per issuer per signal. Split sector or membership changes into nonoverlapping intervals.
+
+- members.csv has symbol,cik,sector,start,end. Start must precede the signal month and end must be blank or on or after its first day. Include dead names.
+- adjusted.csv and raw.csv have a YYYY-MM first column and one column per security. Include SPY in adjusted.csv. Put original SEC documents in sec/CIK.json using integer filenames.
+- eligibility.csv has signal,symbol,asof,close,adv20,market_cap,tradable for every member. Use YYYY-MM signals, prior month-end asof dates, raw dollar close, 20-session mean dollar volume, dollar capitalization and 0/1 tradability. Pre-screen common stocks and exchanges upstream. Thresholds are $5, $5M and $300M. Absence switches to membership-only diagnostic mode.
+- exits.csv optionally supplies end,symbol,total_return as exact monthly decimal overrides including distributions and exit proceeds. Resolve untradable entries and subsequent cash periods explicitly. Missing held exits or incomplete model evaluation outcomes stop the replay.
+
+## Timing and interpretation
+
+At signal month t the model uses features through t−1. Freeze selections before entry at the t+1 close and measure to t+2. Monthly turnover includes initial purchases and drift, charged at 10 basis points per dollar traded. SPY buys once. Holdings and returns are hypothetical. Monthly closes miss intramonth drawdowns.
+
+Read holdings.csv, returns.csv, metrics.csv and models.csv. Ratios use a zero risk-free rate. Sharpe uses monthly sample standard deviation, Sortino uses downside RMS, and alpha is 12 times the monthly single-factor regression intercept against SPY. Excess CAGR is the percentage-point difference in geometric growth. Model IC is Spearman correlation against the held month's outcome. Spread compares upper and lower prediction quintiles. The aligned challenger trains on i+2 labels with a matching embargo. Neither model is promoted automatically. Require independent validation on additional dates and issuers before changing production. risk.json suppresses five-year stress estimates below 60 months.

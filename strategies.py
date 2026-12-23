@@ -29,12 +29,17 @@ def snapshots(facts, names, month):
     return f
 
 
-def forecast(x, r, t):
+def forecast(x, r, t, horizon=1):
     # Signal at t uses only information through t-1.
-    a = x[t - 61 : t - 1].reshape(-1, x.shape[-1])
+    if horizon not in (1, 2) or t < 72 + horizon:
+        raise ValueError("Invalid training horizon")
+    a = x[t - 60 - horizon : t - horizon].reshape(-1, x.shape[-1])
     y = r[t - 60 : t]
     b = (y - y.mean(axis=1, keepdims=True)).ravel()
-    _, ridge = weights(x, r, t)
+    if horizon == 1:
+        _, ridge = weights(x, r, t)
+    else:
+        ridge = x[t] @ np.linalg.solve(a.T @ a + 10 * np.eye(a.shape[1]), a.T @ b)
     params = dict(
         n_estimators=40, max_depth=3, learning_rate=0.05, n_jobs=1, random_state=42
     )
@@ -82,7 +87,7 @@ def optimize(history, score, sector):
     return fit.x
 
 
-def build(prices, facts, universe=None):
+def build(prices, facts, universe=None, *, diagnostics=True):
     if (prices <= 0).any().any() or not prices.columns.is_unique:
         raise ValueError("Invalid prices")
     r = prices.pct_change(fill_method=None).iloc[1:]
@@ -109,11 +114,11 @@ def build(prices, facts, universe=None):
     x = features(r)
     t = len(r) - 1
     ic = []
-    for i in range(t - 13, t - 1):
+    for i in range(t - 13, t - 1) if diagnostics else []:
         pred = forecast(x, r.values, i).rank(pct=True)
         ic.append(pred.corrwith(pd.Series(r.values[i + 1]).rank()))
     ic = pd.DataFrame(ic)
-    if not np.isfinite(ic.values).all():
+    if diagnostics and not np.isfinite(ic.values).all():
         raise ValueError("Degenerate forecast")
     scores = forecast(x, r.values, t).rank(pct=True)
     scores.index = r.columns
@@ -150,7 +155,8 @@ def build(prices, facts, universe=None):
                 else np.ones(20) / 20
             )
             ret = []
-        risks[name] = stress(ret)
+        if diagnostics:
+            risks[name] = stress(ret)
 
         cents = np.floor(w * 2000000).astype(int)
         for j in np.argsort(w * 2000000 - cents)[::-1][: 2000000 - int(cents.sum())]:

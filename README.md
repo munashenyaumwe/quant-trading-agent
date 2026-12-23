@@ -52,3 +52,5 @@ Run after submission and again after fills. The command writes runtime/fills.csv
 For scheduled multi-month paper operation, see [OPERATIONS.md](OPERATIONS.md). Use a separate empty account and ledger from the initial deployment example.
 
 **Current worker:** use operations.py and the dynamic discovery section of OPERATIONS.md. The fixed CSV and legacy CLI examples above are offline research paths only.
+
+For the four-strategy replay and model timing comparison see [Historical research](research/README.md).
