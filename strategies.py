@@ -93,15 +93,30 @@ def stress(series):
     )
 
 
-def build(prices, facts):
+def build(prices, facts, universe=None):
     if (prices <= 0).any().any() or not prices.columns.is_unique:
         raise ValueError("Invalid prices")
     r = prices.pct_change(fill_method=None).iloc[1:]
-    validate(r)
     market = r.pop("SPY")
     if len(r) < 87 or r.shape[1] <= 20:
         raise ValueError("Need 88 monthly prices and 21 stocks plus SPY")
-    f = snapshots(facts, r.columns, r.index[-1])
+    all_returns = r
+    if universe is None:
+        validate(prices.pct_change(fill_method=None).iloc[1:])
+        sectors = snapshots(facts, r.columns, r.index[-1]).sector
+        eligible = r.columns
+    else:
+        sectors = universe.set_index("symbol").sector.reindex(r.columns)
+        if (
+            sectors.isna().any()
+            or not np.isfinite(r.tail(13)).all().all()
+            or not np.isfinite(market).all()
+        ):
+            raise ValueError("Invalid dynamic panel")
+        eligible = r.columns.intersection(facts.symbol)
+        r = r.tail(87).dropna(axis=1)
+        validate(r)
+    f = snapshots(facts, eligible, r.index[-1])
     x = features(r)
     t = len(r) - 1
     ic = []
@@ -114,14 +129,15 @@ def build(prices, facts):
     scores = forecast(x, r.values, t).rank(pct=True)
     scores.index = r.columns
     scores["ml"] = scores.mean(axis=1)
-    scores["momentum"] = x[t, :, 2] + 0.5
+    scores = scores.reindex(all_returns.columns)
+    scores["momentum"] = (1 + all_returns.iloc[-12:-1]).prod().rank(pct=True)
     scores["factor"] = (
         f.earnings_yield.rank(pct=True)
         + f.roe.rank(pct=True)
         + (-f.leverage).rank(pct=True)
         + scores.momentum
     ) / 4
-    scores["ensemble"] = scores[["ml", "momentum", "factor"]].mean(axis=1)
+    scores["ensemble"] = scores[["ml", "momentum", "factor"]].mean(axis=1, skipna=False)
     rows = []
     risks = {}
     for name in ["momentum", "ml", "factor", "ensemble", "SPY"]:
@@ -130,8 +146,14 @@ def build(prices, facts):
             w = np.ones(1)
             ret = market.iloc[-61:-1].values
         else:
-            names = select(scores[name], f.sector)
-            hist = r[names].iloc[-61:-1]
+            names = select(scores[name].dropna(), sectors)
+            hist = all_returns[names].iloc[-61:-1]
+            if universe is not None:
+                gaps = np.flatnonzero(hist.isna().any(axis=1))
+                if len(gaps):
+                    hist = hist.iloc[gaps[-1] + 1 :]
+                if len(hist) < 12:
+                    raise ValueError("Insufficient stress data")
             w = (
                 optimize(hist, scores.loc[names, name], f.sector[names])
                 if name == "ensemble"
@@ -139,6 +161,7 @@ def build(prices, facts):
             )
             ret = hist.values @ w
         risks[name] = stress(ret)
+        risks[name]["months"] = len(ret)
         cents = np.floor(w * 2000000).astype(int)
         for j in np.argsort(w * 2000000 - cents)[::-1][: 2000000 - int(cents.sum())]:
             cents[j] += 1
@@ -146,6 +169,7 @@ def build(prices, facts):
     report = dict(
         month=str(r.index[-1]),
         risk=risks,
+        coverage={k: int(scores[k].count()) for k in scores},
         rank_ic=ic.mean().to_dict(),
         alerts=[k + " negative recent IC" for k in ic if ic[k].tail(3).mean() < 0],
     )

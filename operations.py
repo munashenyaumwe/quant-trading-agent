@@ -6,9 +6,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 from audit_facts import audit
-from execution import Alpaca, check
-from filings import refresh
-from market_data import download
+from execution import Alpaca
 from lifecycle import cycle, init, reconcile_all
 from strategies import build
 from platform_cli import research
@@ -48,23 +46,10 @@ def manifest(root):
 
 
 def prepare(root, month):
-    universe = pd.read_csv(root / "universe.csv")
-    if universe.symbol.duplicated().any() or "SPY" in set(universe.symbol):
-        raise ValueError("Duplicate or benchmark")
-    names = sorted(set(universe.symbol) | {"SPY"})
-    prices = download(names, month)
-    raw = download(names, month, adjustment="raw")
-    facts = refresh(root, month, raw.iloc[-2])
-    plan, scores, report = build(prices, facts)
-    check(plan)
-    for key, data in [
-        ("facts", facts),
-        ("raw", raw.iloc[[-2]]),
-        ("prices", prices),
-        ("scores", scores),
-        ("plan", plan),
-    ]:
-        data.to_csv(root / (key + ".csv"), index=key in ("prices", "scores", "raw"))
+    from discovery import prepare as discover
+
+    report = discover(root, month)
+    report["policy"] = "dynamic-v1"
     report["inputs"] = manifest(root)
     (root / "monitor.json").write_text(json.dumps(report, allow_nan=False))
     return report
@@ -123,14 +108,22 @@ def run(root, action):
             open=api.call("clock")["is_open"],
         )
     saved = json.loads((root / "monitor.json").read_text())
+    if saved.get("policy") != "dynamic-v1":
+        raise ValueError("Run dynamic prepare")
     if saved["inputs"] != manifest(root):
         raise ValueError("Prepared inputs changed")
     audit(root, month)
     prices = pd.read_csv(root / "prices.csv", index_col=0, float_precision="round_trip")
     prices.index = pd.PeriodIndex(prices.index, freq="M")
     plan, _, report = build(
-        prices, pd.read_csv(root / "facts.csv", float_precision="round_trip")
+        prices,
+        pd.read_csv(root / "facts.csv", float_precision="round_trip"),
+        pd.read_csv(root / "universe.csv"),
     )
+    from routing import route
+
+    if saved.get("routes") != route(plan, report):
+        raise ValueError("Routing changed. Run prepare")
     if not plan.equals(pd.read_csv(root / "plan.csv")):
         raise ValueError("Plan changed")
     if set(prices.columns) != set(pd.read_csv(root / "universe.csv").symbol) | {"SPY"}:
