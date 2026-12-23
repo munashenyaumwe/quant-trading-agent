@@ -80,7 +80,7 @@ def main():
     if not plan.equals(pd.read_csv(root / "plan.csv")):
         raise ValueError("Plan changed")
     if report["alerts"] or any(
-        x["drawdown_p05"] < -0.60 for x in report["risk"].values()
+        x.get("drawdown_p05", -1) < -0.60 for x in report["risk"].values()
     ):
         raise ValueError("Model or risk alert")
     deploy(plan, report["month"], Alpaca(), sqlite3.connect(root / "orders.sqlite"))

@@ -14,7 +14,7 @@ class Research(unittest.TestCase):
         p, f = fixture()
         plan, _, report = build(p, f)
         for risk in report["risk"].values():
-            risk["drawdown_p05"] = -0.2
+            risk.update(status="estimated", months=60, drawdown_p05=-0.2)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             record(root, plan, p, report, pd.Timestamp("2026-12-23"))
