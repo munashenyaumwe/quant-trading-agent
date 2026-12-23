@@ -11,6 +11,7 @@ from filings import refresh
 from market_data import download
 from lifecycle import cycle, init, reconcile_all
 from strategies import build
+from routing import record
 from platform_cli import research
 
 
@@ -65,6 +66,13 @@ def prepare(root, month):
         ("plan", plan),
     ]:
         data.to_csv(root / (key + ".csv"), index=key in ("prices", "scores", "raw"))
+    record(
+        root,
+        plan,
+        prices,
+        report,
+        pd.Timestamp.now(tz="America/New_York").tz_localize(None),
+    )
     report["inputs"] = manifest(root)
     (root / "monitor.json").write_text(json.dumps(report, allow_nan=False))
     return report
@@ -131,6 +139,10 @@ def run(root, action):
     plan, _, report = build(
         prices, pd.read_csv(root / "facts.csv", float_precision="round_trip")
     )
+    from routing import route
+
+    if saved.get("routes") != route(plan, report):
+        raise ValueError("Routing changed. Run prepare")
     if not plan.equals(pd.read_csv(root / "plan.csv")):
         raise ValueError("Plan changed")
     if set(prices.columns) != set(pd.read_csv(root / "universe.csv").symbol) | {"SPY"}:
