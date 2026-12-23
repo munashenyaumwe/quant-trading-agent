@@ -161,7 +161,18 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(message)s",
     )
     try:
-        logging.info("%s %s", action, run(root, action))
+        if action == "monitor":
+            from dashboard import render
+
+            try:
+                result = run(root, action)
+            except Exception as error:
+                render(root, {"health": ["Monitor failed " + type(error).__name__]})
+                raise
+            render(root, result)
+        else:
+            result = run(root, action)
+        logging.info("%s %s", action, result)
     except Exception as exc:
         logging.error("%s stopped: %s", action, type(exc).__name__)
         raise
