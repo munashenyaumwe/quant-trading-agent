@@ -14,7 +14,7 @@ def extract(payload, symbol, sector, cik, month, raw_price):
     def records(tag, unit="USD"):
         return [
             v
-            for v in data[tag]["units"][unit]
+            for v in data.get(tag, {}).get("units", {}).get(unit, [])
             if v["form"] in ("10-Q", "10-K", "10-Q/A", "10-K/A")
             and pd.Timestamp(v["filed"]) + pd.Timedelta(days=1) < cutoff
             and v["end"] <= v["filed"]
@@ -30,7 +30,23 @@ def extract(payload, symbol, sector, cik, month, raw_price):
     def same(v):
         return v["accn"] == a["accn"] and v["end"] == a["end"]
 
-    eq = latest([v for v in records("StockholdersEquity") if same(v)])["val"]
+    def value(tag):
+        values = {v["val"] for v in records(tag) if same(v) and "start" not in v}
+        if len(values) > 1:
+            raise ValueError(f"{symbol}: ambiguous {tag}")
+        return next(iter(values), None)
+
+    eq = value("StockholdersEquity")
+    method = "direct"
+    if eq is None:
+        combined = value(
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+        )
+        minority = value("MinorityInterest")
+        if combined is None or minority is None:
+            raise ValueError(f"{symbol}: cannot verify parent equity at {a['accn']}")
+        eq = combined - minority
+        method = "consolidated_minus_minority"
     if eq <= 0 or raw_price <= 0 or a["val"] <= 0:
         raise ValueError("Invalid denominator")
     sources = {a["accn"]}
@@ -41,7 +57,24 @@ def extract(payload, symbol, sector, cik, month, raw_price):
 
     def trailing(tag, unit):
         rows = [v for v in records(tag, unit) if "start" in v]
-        now = max([v for v in rows if same(v)], key=days)
+        if tag == "NetIncomeLoss":
+
+            def identity(v):
+                return (v["accn"], v.get("start"), v["end"])
+
+            direct = {identity(v) for v in rows}
+            minority = {
+                identity(v): v["val"]
+                for v in records("NetIncomeLossAttributableToNoncontrollingInterest")
+            }
+            for v in records("ProfitLoss"):
+                key = identity(v)
+                if "start" in v and key not in direct and key in minority:
+                    rows.append(dict(v, val=v["val"] - minority[key]))
+        candidates = [v for v in rows if same(v)]
+        if not candidates:
+            raise ValueError(f"{symbol}: missing {tag} at {a['accn']}")
+        now = max(candidates, key=days)
         if 350 <= days(now) <= 380:
             return now["val"]
         annual = latest(
@@ -73,6 +106,7 @@ def extract(payload, symbol, sector, cik, month, raw_price):
         period=a["end"],
         available=str((pd.Timestamp(max(dates)) + pd.Timedelta(days=1)).date()),
         accessions="|".join(sorted(sources)),
+        equity_method=method,
         roe=income / eq,
         leverage=a["val"] / eq,
         earnings_yield=eps / raw_price,
