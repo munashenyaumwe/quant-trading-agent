@@ -1,0 +1,31 @@
+# Recurring paper portfolio
+
+Run from the repository root with Python 3.12, the virtual environment and dependencies in README. Use a dedicated, empty Alpaca paper account with at least 100,000 virtual USD and a persistent local disk. Never mix this workflow with the legacy submit-paper ledger, manual orders or another worker. No live trading endpoint is supported.
+
+## Setup and supervised checks
+
+1. Create runtime/universe.csv with header symbol,cik,sector. Provide a dated, reviewed US common-stock list, one ticker per row, no SPY. Use at least 21 stocks with enough sector breadth to select 20 at five per sector. Maintain historical membership separately. Do not infer a historical investment universe from today's constituents.
+2. Provide APCA_PAPER_KEY, APCA_PAPER_SECRET and SEC_USER_AGENT (application name and real contact email) via process environment. Never commit credentials. The connector and the Python process have independent credentials.
+3. Run python operations.py monitor for a read-only broker check. Run python operations.py prepare to download 132 months of IEX adjusted and raw monthly bars, archive EDGAR Company Facts and compute the five strategies. Review runtime/monitor.json, plan.csv, scores.csv and facts.csv. Run python audit_facts.py to replay the archived ratios. Run python operations.py preview during trading hours for a non-submitting delta preview. It omits anticipated sale proceeds.
+4. Optional python operations.py verify-ai sends synthetic evidence to the two advisory roles using OPENAI_API_KEY and RESEARCH_MODEL. This can incur API charges. It checks response parsing, not investment accuracy. Keep these credentials separate from the scheduled broker process.
+5. Only python operations.py tick-paper can submit orders in this workflow. Repeated ticks advance sell, buy and done phases using runtime/cycles.sqlite. No orders on closed markets. Net overlapping targets, cap deployed capital at the lesser of equity and 100,000 USD, skip sub-dollar adjustments except full exits, sell by fractional quantity and buy by dollar value. Re-read cash after sales. Partial fills pause progression. Actual fills, slippage and rounding can deviate from targets. Monitoring reconciles aggregate quantities. The recurring ledger does not attribute realized gains or dividends to sleeves.
+
+## Data limits
+
+SEC source https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json uses public filed date plus one calendar day, strictly before the signal month. Select facts by accession, not fiscal year labels. Trailing net income and diluted EPS use annual plus current year-to-date minus prior comparable year-to-date. ROE uses ending equity and leverage uses assets over equity. Yield uses prior month unadjusted price. EPS aggregation can be distorted by share changes or splits. Filing amendments, fiscal-year changes, custom tags, IFRS, dual classes and nonpositive equity need independent review. Missing inputs halt the whole build. A replay verifies the cached snapshot, not the issuer's accounting or independence of the source. IEX coverage may be incomplete. The data set is not survivorship-free.
+
+## User timers on Linux
+
+Place the checkout at ~/quant-trading-agent with .venv, configure ~/.config/quant-paper.env with mode 600, and use an always-running user systemd manager. The service uses flock. Keep runtime private. After the supervised checks:
+
+    mkdir -p ~/.config/systemd/user runtime
+    cp deploy/quant* ~/.config/systemd/user/
+    systemctl --user daemon-reload
+    systemctl --user enable --now quant-monitor.timer quant-prepare.timer
+    systemctl --user list-timers
+
+Monitor runs every five minutes. Prepare runs on the first calendar day at 10:02 UTC. Missed triggers do not catch up. If a build fails or a timer is missed, inspect journalctl --user -u quant@prepare.service before running prepare manually. The optional quant-tick-paper.timer is off by default. Enabling it authorizes recurring simulated orders weekdays 10:03–14:58 New York time every five minutes under the clock and risk gates. Logs are local only. Rotate runtime/events.log and monitor failed services externally.
+
+## Recovery
+
+Disable quant-tick-paper.timer and stop its service before intervention. PAPER_KILL_SWITCH=1 stops further sends on the next worker launch. Neither operation cancels outstanding broker orders. Inspect Alpaca order history by client ID, open orders, confirmed fills and local intents. Never delete or reset the ledger to retry. Unknown submissions, stale batches, unexpected positions, splits, terminal rejects or unfinished prior cycles require manual reconciliation. Back up SQLite before any repair. A pending fill can race a position snapshot. Repeat read-only monitoring after settlement. No automatic cancellation, corporate action adjustment or live execution.

@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule paper monitor
+[Timer]
+OnCalendar=*-*-* *:0/5:00 UTC
+Unit=quant@monitor.service
+Persistent=false
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule paper prepare
+[Timer]
+OnCalendar=*-*-01 10:02:00 UTC
+Unit=quant@prepare.service
+Persistent=false
+[Install]
+WantedBy=timers.target

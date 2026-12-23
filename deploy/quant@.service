@@ -1,0 +1,13 @@
+[Unit]
+Description=Paper portfolio %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/quant-trading-agent
+EnvironmentFile=%h/.config/quant-paper.env
+Environment=OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+ExecStart=/usr/bin/flock -w 30 %h/quant-trading-agent/runtime/worker.lock %h/quant-trading-agent/.venv/bin/python operations.py %i
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=45min
