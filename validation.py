@@ -152,7 +152,7 @@ def index_replay(prices, members, months, exits):
     )
 
 
-def broad(folder):
+def broad(folder, fetch=None):
     members = pd.read_csv("research/intervals.csv", keep_default_na=False)
     path = folder / "index_prices.csv"
     if not path.exists():
@@ -188,6 +188,26 @@ def broad(folder):
             exits[key] = row.total_return
     months = pd.period_range("2021-03", "2026-11", freq="M")
     results, gaps, picks = index_replay(prices, members, months, exits)
+    if fetch is not None:
+        from repair import retry, verify
+
+        prices, changes = retry(prices, gaps, fetch)
+        changes.to_csv(folder / "index_backfills.csv", index=False)
+        if len(changes):
+            results, gaps, picks = index_replay(prices, members, months, exits)
+        checked, audit = verify(prices, gaps, fetch)
+        audit.to_csv(folder / "index_audit.csv", index=False)
+        prices.to_csv(folder / "index_reconciled.csv")
+        print(
+            "Backfilled closes",
+            len(changes),
+            "Matched pairs",
+            len(checked),
+            "Review",
+            len(audit) - len(checked),
+        )
+        exits.update(checked)
+        results, gaps, picks = index_replay(prices, members, months, exits)
     for name, df in [
         ("index_returns", results),
         ("coverage_gaps", gaps),
@@ -221,13 +241,24 @@ def broad(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--index", action="store_true")
+    parser.add_argument("--repair", action="store_true")
     args = parser.parse_args()
+    if args.repair:
+        from discovery import bars
+        from execution import Alpaca
+
+        api = Alpaca()
+        args.index = True
+
+        def fetch(names, start, end, frame):
+            return bars(folder / "repair_cache", api, names, start, end, frame, "all")
+
     folder = Path("runtime/validation")
     folder.mkdir(exist_ok=True, parents=True)
     for name, fn in [("decades", decades), ("index", broad)]:
         if name == "index" and not args.index:
             continue
-        report = fn(folder)
+        report = broad(folder, fetch) if name == "index" and args.repair else fn(folder)
         report.to_csv(folder / f"{name}_metrics.csv", index=False)
         print(report.round(4).to_string(index=False))
     inputs = [
@@ -236,6 +267,7 @@ if __name__ == "__main__":
         Path("research/intervals.csv"),
         Path("validation.py"),
         Path("agent.py"),
+        Path("repair.py"),
     ]
     (folder / "manifest.json").write_text(
         json.dumps({str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs})

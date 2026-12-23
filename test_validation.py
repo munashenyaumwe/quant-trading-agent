@@ -64,3 +64,31 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("&lt;alert&gt;", page.read_text())
             self.assertIn("missing mark", page.read_text())
             self.assertEqual(page.stat().st_mode & 0o077, 0)
+
+    def test_daily_pair(self):
+        from repair import verify
+
+        gaps = pd.DataFrame(
+            [["2021-04", "A00", "unresolved_ml"]], columns=["month", "symbol", "reason"]
+        )
+
+        def fetch(names, start, end, frame):
+            return {s: [{"t": end, "v": 1, "c": 1.0}] for s in names}
+
+        self.assertEqual(verify(self.prices, gaps, fetch)[0], {("2021-04", "A00"): 0.0})
+        self.prices.at[self.months[-1], "A00"] = 1.5
+        self.assertFalse(verify(self.prices, gaps, fetch)[0])
+        self.assertFalse(verify(self.prices, gaps, lambda *_: {})[0])
+
+    def test_retry_requires_consistent_adjustment(self):
+        from repair import retry
+
+        gaps = pd.DataFrame({"symbol": ["A00"], "reason": ["incomplete_lookback"]})
+        self.prices.iloc[0, 0] = float("nan")
+
+        def fetch(*args):
+            return {"A00": [{"t": str(m), "v": 1, "c": 1.0} for m in self.prices.index]}
+
+        self.assertEqual(len(retry(self.prices, gaps, fetch)[1]), 1)
+        self.prices.iloc[1, 0] = 2
+        self.assertTrue(retry(self.prices, gaps, fetch)[1].empty)

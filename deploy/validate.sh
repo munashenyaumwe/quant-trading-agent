@@ -14,4 +14,6 @@ set -a
 source "$HOME/.config/quant-paper.env"
 set +a
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
-.venv/bin/python validation.py --index
+.venv/bin/python validation.py --index --repair
+/usr/bin/flock -w 60 runtime/worker.lock .venv/bin/python dashboard.py
+systemctl --user start --no-block quant@monitor.service
