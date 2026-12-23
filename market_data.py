@@ -7,7 +7,7 @@ from execution import Alpaca
 from agent import validate
 
 
-def download(symbols, month, fetch=requests.get, adjustment="all"):
+def download(symbols, month, fetch=requests.get, adjustment="all", exclusions=None):
     header = Alpaca().headers
     index = pd.period_range(end=month, periods=120, freq="M")
     columns = {}
@@ -43,7 +43,10 @@ def download(symbols, month, fetch=requests.get, adjustment="all"):
             series = pd.Series(
                 {pd.Period(m, freq="M"): c for k, m, c in rows if k == symbol}
             ).reindex(index)
-            if series.isna().any():
+            if series.isna().any() or (series <= 0).any():
+                if exclusions is not None and symbol != "SPY":
+                    exclusions[symbol] = "incomplete " + adjustment + " prices"
+                    continue
                 raise ValueError("Missing month for " + symbol)
             columns[symbol] = series
     frame = pd.DataFrame(columns)

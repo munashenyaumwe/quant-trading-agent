@@ -58,7 +58,11 @@ class Operations(unittest.TestCase):
         self.api = Sandbox()
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
-        self.r = dict(self.report, alerts=[], risk={"test": {"drawdown_p05": -0.1}})
+        self.r = dict(
+            self.report,
+            alerts=[],
+            risk={k: {"drawdown_p05": -0.1} for k in self.report["risk"]},
+        )
 
     def tick(self, plan=None):
         return cycle(
@@ -83,8 +87,24 @@ class Operations(unittest.TestCase):
         for _ in range(5):
             self.tick(new)
         self.assertGreater(self.api.qty["ZZZ"], 0)
-        self.assertAlmostEqual(self.api.cash, 0, places=1)
+        self.assertAlmostEqual(self.api.cash, 40000, places=1)
         self.assertEqual(self.tick(new), "done")
+
+    def test_isolation(self):
+        self.r["alerts"] = ["lightgbm negative recent IC", "xgboost negative recent IC"]
+        self.r["risk"]["factor"]["drawdown_p05"] = -0.65
+        for _ in range(5):
+            self.tick()
+        expected = (
+            self.plan[self.plan.sleeve.isin(["momentum", "SPY"])]
+            .groupby("symbol")
+            .cents.sum()
+        )
+        self.assertEqual(self.api.qty, (expected / 10000).to_dict())
+        self.assertEqual(self.api.cash, 60000)
+        self.r["risk"]["factor"]["drawdown_p05"] = -0.1
+        with self.assertRaises(ValueError):
+            self.tick()
 
     def test_unknown(self):
         self.tick()

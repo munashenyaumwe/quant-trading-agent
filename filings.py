@@ -114,7 +114,7 @@ def extract(payload, symbol, sector, cik, month, raw_price):
     )
 
 
-def refresh(root, month, raw):
+def refresh(root, month, raw, exclusions=None):
     contact = os.environ["SEC_USER_AGENT"]
     if "@" not in contact:
         raise ValueError("Set SEC_USER_AGENT with a real contact email")
@@ -122,6 +122,8 @@ def refresh(root, month, raw):
     cache.mkdir(exist_ok=True)
     rows = []
     for rec in pd.read_csv(root / "universe.csv").itertuples():
+        if exclusions is not None and rec.symbol in exclusions:
+            continue
         cik = int(rec.cik)
         for attempt in range(4):
             time.sleep(0.3 * 2**attempt)
@@ -132,11 +134,27 @@ def refresh(root, month, raw):
             )
             if response.status_code not in [429, 500, 502, 503, 504]:
                 break
+        if exclusions is not None and response.status_code == 404:
+            exclusions[rec.symbol] = "SEC: company facts unavailable"
+            continue
         response.raise_for_status()
         digest = hashlib.sha256(response.content).hexdigest()
         (cache / (digest + ".json")).write_bytes(response.content)
-        row = extract(
-            response.json(), rec.symbol, rec.sector, cik, month, float(raw[rec.symbol])
-        )
+        payload = response.json()
+        if int(payload["cik"]) != cik:
+            raise ValueError("CIK mismatch")
+        try:
+            row = extract(
+                payload, rec.symbol, rec.sector, cik, month, float(raw[rec.symbol])
+            )
+            if pd.Timestamp(row["available"]) < month.start_time - pd.Timedelta(
+                days=180
+            ):
+                raise ValueError("stale filing")
+        except (ValueError, KeyError) as err:
+            if exclusions is None:
+                raise
+            exclusions[rec.symbol] = "SEC: " + str(err)
+            continue
         rows.append(dict(**row, sha256=digest))
     return pd.DataFrame(rows)

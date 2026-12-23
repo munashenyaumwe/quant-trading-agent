@@ -4,6 +4,7 @@ import json, os
 from decimal import Decimal as D, ROUND_DOWN
 import pandas as pd
 from execution import check
+import routing
 
 
 def number(x):
@@ -115,7 +116,11 @@ def cycle(api, db, plan, report, quotes, enabled=False):
         return "waiting for fills"
     if api.call("orders?status=open"):
         raise ValueError("Untracked open orders")
-    snapshot = plan.to_json(orient="records")
+    modes = routing.route(plan, report)
+    targets = routing.targets(plan, modes)
+    if not targets:
+        raise ValueError("No eligible strategies")
+    snapshot = plan.assign(mode=plan.sleeve.map(modes)).to_json(orient="records")
     if prior and prior[0] == month:
         if prior[1] != snapshot:
             raise ValueError("Targets changed during cycle")
@@ -126,14 +131,10 @@ def cycle(api, db, plan, report, quotes, enabled=False):
         if prior and prior[2] != "done":
             raise ValueError("Previous cycle unfinished")
         phase = "sell"
-    if report["alerts"] or any(
-        number(abs(x["drawdown_p05"])) > D(".60") for x in report["risk"].values()
-    ):
-        raise ValueError("Model or risk alert")
     if not clock["is_open"]:
         return "closed"
     positions = holdings(api)
-    targets = plan.groupby("symbol").cents.sum().to_dict()
+
     symbols = sorted(set(positions) | set(targets))
     cash = number(account["cash"])
     if not prior and cash < 100000:

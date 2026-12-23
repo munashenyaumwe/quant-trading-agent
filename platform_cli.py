@@ -49,6 +49,8 @@ def main():
     )
     parser.add_argument("--inputs", type=Path, default=Path("runtime"))
     args = parser.parse_args()
+    if args.action == "submit-paper":
+        raise SystemExit("Legacy submissions disabled. Use operations.py preview")
     root = args.inputs
     if args.action == "reconcile":
         if not (root / "orders.sqlite").exists():
