@@ -7,7 +7,7 @@ from execution import Alpaca
 from agent import validate
 
 
-def download(symbols, month, fetch=requests.get):
+def download(symbols, month, fetch=requests.get, adjustment="all"):
     header = Alpaca().headers
     index = pd.period_range(end=month, periods=132, freq="M")
     columns = {}
@@ -17,7 +17,7 @@ def download(symbols, month, fetch=requests.get):
             symbols=",".join(batch),
             timeframe="1Month",
             feed="iex",
-            adjustment="all",
+            adjustment=adjustment,
             limit=10000,
             start=str(index[0].start_time.date()),
             end=str(index[-1].end_time.date()) + "T23:59:59Z",

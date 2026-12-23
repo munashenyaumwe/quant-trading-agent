@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule paper tick-paper
+[Timer]
+OnCalendar=Mon..Fri *-*-* 10..14:03/5:00 America/New_York
+Unit=quant@tick-paper.service
+Persistent=false
+[Install]
+WantedBy=timers.target

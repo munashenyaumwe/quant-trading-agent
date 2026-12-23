@@ -48,3 +48,5 @@ The explicit command python platform_cli.py submit-paper requests simulated trad
     python platform_cli.py reconcile
 
 Run after submission and again after fills. The command writes runtime/fills.csv, allocates cumulative quantities and unrealized P&L pro rata and exits nonzero for unresolved orders or discrepancies. Snapshot races may require another read. No realized P&L, dividends, sells, continuous alerts, automatic repair or scheduler yet. This is a supervised sandbox pilot. Broker and LLM integrations require external validation.
+
+For scheduled multi-month paper operation, see [OPERATIONS.md](OPERATIONS.md). Use a separate empty account and ledger from the initial deployment example.
