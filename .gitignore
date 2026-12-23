@@ -2,3 +2,6 @@ __pycache__/
 .venv/
 *.zip
 .env
+runtime/
+*.sqlite*
+.venv/
