@@ -131,6 +131,8 @@ class Operations(unittest.TestCase):
                 accn="first",
                 val=val,
             )
+            if name in ("Assets", "StockholdersEquity"):
+                v.pop("start")
             tags[name] = {
                 "units": {
                     "USD/shares" if name.startswith("Earnings") else "USD": [
@@ -149,6 +151,32 @@ class Operations(unittest.TestCase):
         )
         self.assertEqual(result["accessions"], "first")
         self.assertEqual(result["earnings_yield"], 0.2)
+
+        def again():
+            return extract(
+                dict(cik=1, facts={"us-gaap": tags}),
+                "A",
+                "tech",
+                1,
+                pd.Period("2026-03"),
+                10,
+            )
+
+        combined = tags.pop("StockholdersEquity")
+        tags[
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+        ] = combined
+        with self.assertRaisesRegex(ValueError, "parent equity"):
+            again()
+        base = combined["units"]["USD"][0]
+        tags["MinorityInterest"] = {"units": {"USD": [dict(base, val=-5)]}}
+        tags["ProfitLoss"] = tags.pop("NetIncomeLoss")
+        with self.assertRaisesRegex(ValueError, "NetIncomeLoss"):
+            again()
+        tags["NetIncomeLossAttributableToNoncontrollingInterest"] = {
+            "units": {"USD": [dict(base, start="2025-01-01", val=2)]}
+        }
+        self.assertAlmostEqual(again()["roe"], 18 / 105)
 
 
 class AuditTest(unittest.TestCase):
