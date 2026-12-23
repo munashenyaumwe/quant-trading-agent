@@ -75,6 +75,11 @@ def render(root, result):
         lines.append(f"{name} · {route} · {performance}")
     summary.append(" / ".join(alerts) or "No monitor alerts")
     summary.extend(lines)
+    audit = list(records(root / "validation/index_audit.csv"))
+    if audit:
+        summary.append(
+            f"Research · {sum(r['status'] == 'review' for r in audit)} of {len(audit)} holdings need review"
+        )
     save(root / "dashboard.txt", "\n".join(summary))
 
     def table(path):
@@ -112,4 +117,8 @@ def render(root, result):
 
 
 if __name__ == "__main__":
-    print(Path("runtime/dashboard.txt").read_text())
+    root = Path("runtime")
+    root.mkdir(exist_ok=True)
+    if not (root / "dashboard.txt").exists():
+        render(root, {"health": ["Awaiting first successful paper monitor"]})
+    print((root / "dashboard.txt").read_text())
