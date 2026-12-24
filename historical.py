@@ -149,7 +149,7 @@ def backtest(prices, panel, signals, exits, extended=False):
             ["symbol", "sector", "roe", "earnings_yield", "leverage", "available"]
         ]
         plan, scores, _ = build(p, f, u, diagnostics=False)
-        # Production predicts i+1. Compare a challenger predicting i+2 for delayed entry.
+        # Keep the legacy one-month forecast as a diagnostic only.
         r = (
             p.drop(columns="SPY")
             .tail(88)
@@ -158,14 +158,14 @@ def backtest(prices, panel, signals, exits, extended=False):
             .iloc[1:]
         )
         x = features(r)
-        aligned = forecast(x, r.values, len(r) - 1, horizon=2)
-        aligned.index = r.columns
-        aligned = aligned.rank(pct=True)
-        aligned["ml"] = aligned.mean(axis=1)
+        original = forecast(x, r.values, len(r) - 1, horizon=1)
+        original.index = r.columns
+        original = original.rank(pct=True)
+        original["ml"] = original.mean(axis=1)
         actual = outcome(prices, t, r.columns, exits) - 1
         for label, preds in [
-            ("original", scores.loc[r.columns, aligned.columns]),
-            ("aligned", aligned),
+            ("original", original),
+            ("aligned", scores.loc[r.columns, original.columns]),
         ]:
             for model in preds:
                 pred = preds[model]

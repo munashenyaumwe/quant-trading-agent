@@ -6,7 +6,7 @@ from strategies import build
 from execution import Alpaca, deploy, reconcile, check
 
 
-def research(notes, month):
+def research(notes, month, *, roles=("bull", "bear")):
     # No broker tools or credentials are supplied to the model.
     cutoff = pd.Period(month, freq="M").start_time.tz_localize("UTC")
     data = notes.loc[
@@ -16,7 +16,7 @@ def research(notes, month):
     if data.empty:
         raise ValueError("No eligible evidence")
     out = {}
-    for role in ["bull", "bear"]:
+    for role in roles:
         response = requests.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
