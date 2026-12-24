@@ -100,3 +100,5 @@ The worker never submits orders. The next normal monitor refreshes the review co
 ### Locked hypothesis
 
 From January 2027, normal preparation through day 24 records the first eligible monthly sample under runtime/fcf_study. No retroactive enrollment. Rank operating cash flow less absolute PP&E purchases divided by assets against an equal rank blend of ROE and earnings yield on the same eligible firms. Each selects 20 equal weights with at most five per sector. Compare both with SPY from entry month-end through next month-end, charging 10 bp each side to all three as independent round trips. Missing marks leave the cohort pending. Monthly adjusted closes are proxies and ticker changes require review. Review after 12 consecutive complete cohorts for positive mean paired net excess against both controls. This is an interim diagnostic only. No automatic promotion or trading changes.
+
+[Equity alpha research lab and baseline results](alpha/README.md)

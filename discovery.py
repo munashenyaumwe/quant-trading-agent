@@ -366,4 +366,10 @@ def prepare(root, month):
         )
     except Exception:
         logging.exception("Research cohort unavailable")
+    try:
+        from alpha_shadow import shadow
+
+        shadow(root, marking_prices, now)
+    except Exception:
+        logging.exception("Independent shadow unavailable")
     return report
