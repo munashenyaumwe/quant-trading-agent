@@ -57,7 +57,7 @@ def freeze(root, plan, month, now):
     folder.mkdir(exist_ok=True)
     path = folder / f"{entry}.csv"
     if not path.exists():
-        plan.assign(created=now.isoformat(), signal=str(month)).to_csv(
+        plan.assign(created=now.isoformat(), signal=str(month), target_offset=2).to_csv(
             path, index=False, mode="x"
         )
 
@@ -87,6 +87,12 @@ def replay(root, prices, report, write=False):
         ):
             raise ValueError("Invalid forward cohort")
         for s in sorted(names):
+            if s in {"ml", "ensemble"} and (
+                "target_offset" not in plan or not plan.target_offset.eq(2).all()
+            ):
+                prior.pop(s, None)
+                samples[s].clear()
+                continue
             w = plan[plan.sleeve == s].set_index("symbol").cents / 2000000
             mark = folder / f"{entry}-{s}.json"
             if mark.exists():

@@ -29,7 +29,7 @@ def snapshots(facts, names, month):
     return f
 
 
-def forecast(x, r, t, horizon=1):
+def forecast(x, r, t, horizon=2):
     # Signal at t uses only information through t-1.
     if horizon not in (1, 2) or t < 72 + horizon:
         raise ValueError("Invalid training horizon")
@@ -114,9 +114,9 @@ def build(prices, facts, universe=None, *, diagnostics=True):
     x = features(r)
     t = len(r) - 1
     ic = []
-    for i in range(t - 13, t - 1) if diagnostics else []:
+    for i in range(max(74, t - 13), t - 1) if diagnostics else []:
         pred = forecast(x, r.values, i).rank(pct=True)
-        ic.append(pred.corrwith(pd.Series(r.values[i + 1]).rank()))
+        ic.append(pred.corrwith(pd.Series(r.values[i + 2]).rank()))
     ic = pd.DataFrame(ic)
     if diagnostics and not np.isfinite(ic.values).all():
         raise ValueError("Degenerate forecast")
@@ -167,6 +167,8 @@ def build(prices, facts, universe=None, *, diagnostics=True):
         risk=risks,
         simulation="forward-v2, SPY buy and hold, 10bps per dollar traded, circular 3-month blocks, 10000 paths x 60 months",
         coverage={k: int(scores[k].count()) for k in scores},
+        target_offset_months=2,
+        ic_months=len(ic),
         rank_ic=ic.mean().to_dict(),
         alerts=[k + " negative recent IC" for k in ic if ic[k].tail(3).mean() < 0],
     )

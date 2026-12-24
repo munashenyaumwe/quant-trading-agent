@@ -103,7 +103,10 @@ def run(root, action):
         if (root / "monitor.json").exists():
             state = json.loads((root / "monitor.json").read_text())
             health.extend(state["alerts"])
-            if state.get("policy") != "dynamic-v2":
+            if (
+                state.get("policy") != "dynamic-v2"
+                or state.get("target_offset_months") != 2
+            ):
                 health.append("REPREPARE_REQUIRED")
             if state["month"] != str(month):
                 health.append("STALE")
@@ -121,7 +124,7 @@ def run(root, action):
             open=api.call("clock")["is_open"],
         )
     saved = json.loads((root / "monitor.json").read_text())
-    if saved.get("policy") != "dynamic-v2":
+    if saved.get("policy") != "dynamic-v2" or saved.get("target_offset_months") != 2:
         raise ValueError("Run dynamic prepare")
     if saved["inputs"] != manifest(root):
         raise ValueError("Prepared inputs changed")
