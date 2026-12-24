@@ -358,4 +358,12 @@ def prepare(root, month):
     replay(root, marking_prices, report, write=True)
     record(root, plan, prices, report, now)
     universe.to_csv(folder / "membership.csv", index=False)
+    try:
+        from prospective import study
+
+        logging.info(
+            "Independent FCF study %s", study(root, marking_prices, facts, now)
+        )
+    except Exception:
+        logging.exception("Research cohort unavailable")
     return report

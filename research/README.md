@@ -85,3 +85,18 @@ Run `bash deploy/lab.sh` separately after preparation finishes. Inspect `journal
 The 42-month panel is a reused development sample with selection bias, activity proxies and static sector labels. Reserve independent future cohorts for evaluation.
 
 Reference aggregate outputs under research/lab use the local expanded sample, June 2023 through November 2026. Vendor snapshots can differ.
+
+## Forward evidence study
+
+Run `bash deploy/research.sh` on the configured paper host. Follow
+`journalctl --user -u quant-research.service -n 35 --no-pager`.
+Reuses the expanded historical audit. Regenerate historical.py after changing inputs.
+The worker never submits orders. The next normal monitor refreshes the review count.
+
+* `runtime/historical_expanded/lab/attribution.csv` records monthly Spearman correlations for aligned models, single-feature retraining and annual SEC signals. The checked-in summary uses 42 exploratory months on the expanded sample. Different coverage and multiple comparisons preclude declaring a winner. Optional estimates.csv requires symbol,period,asof,eps with original UTC vintage and fiscal end. Compare observations within seven days and 30–45 days before cutoff for the same period.
+* `runtime/validation/index_events.csv` lists modeled exceptions with issuer sources. Raw Alpaca SIP prior month-end entries and successor month-end marks use the event terms in events.py. Assume fractional shares, cash settlement, 10 bp successor liquidation and zero yield on failed entries. FRC requires a verified May 2023 OTC mark. Sensitivity scenarios are hypothetical.
+* The EDGAR pilot takes the first 12 distinct member CIKs, compares prior-year sections available before November 2026 and writes under lab/edgar. Verify extracted text against the linked filings. Missing headings and oversized documents can limit coverage. No language model is called.
+
+### Locked hypothesis
+
+From January 2027, normal preparation through day 24 records the first eligible monthly sample under runtime/fcf_study. No retroactive enrollment. Rank operating cash flow less absolute PP&E purchases divided by assets against an equal rank blend of ROE and earnings yield on the same eligible firms. Each selects 20 equal weights with at most five per sector. Compare both with SPY from entry month-end through next month-end, charging 10 bp each side to all three as independent round trips. Missing marks leave the cohort pending. Monthly adjusted closes are proxies and ticker changes require review. Review after 12 consecutive complete cohorts for positive mean paired net excess against both controls. This is an interim diagnostic only. No automatic promotion or trading changes.
