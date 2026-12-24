@@ -13,6 +13,7 @@ import pandas as pd
 
 from agent import URL, run
 from evaluation import inference
+from events import TERMINAL, settle
 from historical import metrics
 from simulation import step
 
@@ -72,7 +73,7 @@ def decades(folder):
     return pd.concat(rows, ignore_index=True)
 
 
-def index_replay(prices, members, months, exits):
+def index_replay(prices, members, months, exits, no_entry=frozenset()):
     if not prices.columns.is_unique or not prices.index.is_unique:
         raise ValueError("Duplicate prices")
     if not months.equals(pd.period_range(months[0], periods=len(months), freq="M")):
@@ -122,13 +123,31 @@ def index_replay(prices, members, months, exits):
                     ratio.at[s] = np.nan
                     missing.append((str(end), s, "unresolved_" + label))
                 allocations.append((str(end), label, s))
+            # Never redistribute a failed order to the remaining winners.
+            cash_names = [s for s in selected if (str(end), s) in no_entry]
             old = prior.get(label, pd.Series(dtype=float))
             if not np.isfinite(ratio).all():
                 net = np.nan
                 prior[label] = None
             else:
-                net, prior[label] = step(
-                    w, ratio, old if old is not None else pd.Series(dtype=float)
+                if cash_names:
+                    # Both current and prior positions exclude cash from turnover.
+                    previous = old if old is not None else pd.Series(dtype=float)
+                    traded = w.drop(cash_names).sub(previous, fill_value=0).abs().sum()
+                    gross = (w * ratio).sum()
+                    net = gross * (1 - 0.001 * traded) - 1
+                    prior[label] = (w * ratio / gross).drop(cash_names)
+                else:
+                    net, prior[label] = step(
+                        w, ratio, old if old is not None else pd.Series(dtype=float)
+                    )
+                prior[label] = prior[label].drop(
+                    [
+                        s
+                        for s in selected
+                        if (str(end), s) in TERMINAL and (str(end), s) in exits
+                    ],
+                    errors="ignore",
                 )
                 if old is None:
                     net = np.nan
@@ -186,28 +205,43 @@ def broad(folder, fetch=None):
             ):
                 raise ValueError("Invalid exit")
             exits[key] = row.total_return
+    no_entry = set()
     months = pd.period_range("2021-03", "2026-11", freq="M")
-    results, gaps, picks = index_replay(prices, members, months, exits)
+    results, gaps, picks = index_replay(prices, members, months, exits, no_entry)
     if fetch is not None:
         from repair import retry, verify
 
         prices, changes = retry(prices, gaps, fetch)
         changes.to_csv(folder / "index_backfills.csv", index=False)
         if len(changes):
-            results, gaps, picks = index_replay(prices, members, months, exits)
+            results, gaps, picks = index_replay(
+                prices, members, months, exits, no_entry
+            )
         checked, audit = verify(prices, gaps, fetch)
+        # Suppress failed entries only on the reconciled replay.
+        checked.update(settle(audit, folder))
+        checked.update(
+            {
+                (r.month, r.symbol): 0.0
+                for r in audit.itertuples()
+                if r.status == "no_entry"
+            }
+        )
         audit.to_csv(folder / "index_audit.csv", index=False)
         prices.to_csv(folder / "index_reconciled.csv")
         print(
             "Backfilled closes",
             len(changes),
             "Matched pairs",
-            len(checked),
+            sum(audit.status == "matched"),
             "Review",
             len(audit) - len(checked),
         )
         exits.update(checked)
-        results, gaps, picks = index_replay(prices, members, months, exits)
+        no_entry = {
+            (r.month, r.symbol) for r in audit.itertuples() if r.status == "no_entry"
+        }
+        results, gaps, picks = index_replay(prices, members, months, exits, no_entry)
     for name, df in [
         ("index_returns", results),
         ("coverage_gaps", gaps),
@@ -228,7 +262,9 @@ def broad(folder, fetch=None):
             overrides = {
                 (r.month, r.symbol): assumption for r in unresolved.itertuples()
             }
-            alternative, _, _ = index_replay(prices, members, months, exits | overrides)
+            alternative, _, _ = index_replay(
+                prices, members, months, exits | overrides, no_entry
+            )
             panel = alternative.pivot(index="month", columns="strategy", values="net")
             if panel.isna().any().any():
                 raise ValueError("Incomplete scenario")
@@ -268,6 +304,7 @@ if __name__ == "__main__":
         Path("validation.py"),
         Path("agent.py"),
         Path("repair.py"),
+        Path("events.py"),
     ]
     (folder / "manifest.json").write_text(
         json.dumps({str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs})
